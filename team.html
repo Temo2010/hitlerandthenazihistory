@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRT_TERMINAL_V1.04</title>
+<style>
+    :root {
+        --crt-green: #33ff33;
+        --crt-bg: #050a05;
+    }
+
+    body {
+        background-color: var(--crt-bg);
+        margin: 0;
+        padding: 20px; /* Space from the very edge of the screen */
+        height: 100vh;
+        width: 100vw;
+        overflow: hidden;
+        color: var(--crt-green);
+        font-family: 'Courier New', Courier, monospace;
+        text-transform: uppercase;
+        box-sizing: border-box;
+    }
+
+    /* FULL SCREEN SCANLINE/CRT EFFECT */
+    body::after {
+        content: " ";
+        position: fixed;
+        top: 0; left: 0; bottom: 0; right: 0;
+        background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.15) 50%),
+                    linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+        background-size: 100% 2px, 3px 100%;
+        pointer-events: none;
+        z-index: 100;
+    }
+
+    /* MAIN CONTENT AREA */
+    #terminal-content {
+        position: relative;
+        z-index: 10;
+        width: 100%;
+    }
+
+    .output-line {
+        margin-bottom: 4px;
+        letter-spacing: 1px;
+        min-height: 1.2em;
+        line-height: 1.4;
+    }
+
+    .user-input {
+        color: #fff;
+        margin-bottom: 15px;
+    }
+
+    .system-msg {
+        color: var(--crt-green);
+        opacity: 0.9;
+    }
+
+    .cursor {
+        display: inline-block;
+        width: 10px;
+        height: 18px;
+        background: var(--crt-green);
+        animation: blink 0.7s infinite;
+        vertical-align: middle;
+        margin-left: 5px;
+    }
+
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+    .back-btn {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        color: var(--crt-green);
+        text-decoration: none;
+        border: 1px solid var(--crt-green);
+        padding: 5px 15px;
+        font-size: 12px;
+        z-index: 200;
+        background: var(--crt-bg);
+    }
+
+    .back-btn:hover {
+        background: var(--crt-green);
+        color: #000;
+    }
+
+    .highlight {
+        font-weight: bold;
+        text-shadow: 0 0 5px var(--crt-green);
+    }
+</style>
+</head>
+<body>
+
+<div id="terminal-content">
+    <div class="output-line user-input">C:\> GBT_QUERY.EXE --prompt="WHO_MADE_THIS_PROJECT?"</div>
+    <div id="log"></div>
+</div>
+
+<a href="index.html" class="back-link back-btn">EXIT_TERMINAL</a>
+
+<script>
+const logDiv = document.getElementById('log');
+
+const lines = [
+    { text: "INITIALIZING REQUEST...", delay: 500 },
+    { text: "ACCESSING KERNEL_ARCHIVE_5.0...", delay: 400 },
+    { text: "SEARCHING FOR ENTITY: 'CREATORS'...", delay: 600 },
+    { text: "MATCH FOUND. DECRYPTING PERSONNEL FILES...", delay: 800 },
+    { text: "------------------------------------------", delay: 200 },
+    { text: "> MOTAEM : [WEB_DEV / DESIGN / TRANSLATIONS]", delay: 300, class: "highlight" },
+    { text: "> ANGIE  : [INFO / REVISION]", delay: 300, class: "highlight" },
+    { text: "> BATU   : [INFO / REVISION]", delay: 300, class: "highlight" },
+    { text: "> ZAIN_EL_DEEN : [INFO / REVISION]", delay: 300, class: "highlight" },
+    { text: "------------------------------------------", delay: 200 },
+    { text: "STATUS: SUCCESS. ALL RECORDS EXTRACTED.", delay: 500 },
+    { text: "Thanks For Listening", delay: 400 },
+];
+
+let lineIdx = 0;
+
+function typeLine() {
+    if (lineIdx < lines.length) {
+        const lineData = lines[lineIdx];
+        const lineEl = document.createElement('div');
+        lineEl.className = 'output-line ' + (lineData.class || 'system-msg');
+        logDiv.appendChild(lineEl);
+        
+        let charIdx = 0;
+        const text = lineData.text;
+        
+        function typeChar() {
+            if (charIdx < text.length) {
+                lineEl.textContent += text[charIdx];
+                charIdx++;
+                setTimeout(typeChar, 20); 
+            } else {
+                lineIdx++;
+                setTimeout(typeLine, lineData.delay); 
+            }
+        }
+        
+        typeChar();
+    } else {
+        const cursor = document.createElement('span');
+        cursor.className = 'cursor';
+        logDiv.appendChild(cursor);
+    }
+}
+
+// Start sequence
+setTimeout(typeLine, 800);
+</script>
+
+</body>
+</html>

@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRT Archive OS v5.0</title>
+
+<style>
+    :root {
+        --crt-green: #33ff33;
+        --crt-dark: #020a02;
+        --xp-blue: #245edb;
+        --xp-header-grad: linear-gradient(to bottom, #0058e3 0%, #357dfb 100%);
+        --xp-taskbar: linear-gradient(to bottom, #245edb, #1941a5);
+        --xp-start: linear-gradient(to bottom, #3ec63e, #1a8f1a);
+        --win-bg: #ECE9D8;
+    }
+
+    /* Smooth transition base */
+#boot-screen,
+#desktop {
+    transition: opacity 1s ease-in-out, 
+                transform 1s ease-in-out,
+                filter 1s ease-in-out;
+}
+
+/* Boot fade out */
+.boot-fade-out {
+    opacity: 0;
+    transform: scale(1.05);
+    filter: blur(4px);
+}
+
+/* Desktop initial hidden state */
+.desktop-hidden {
+    opacity: 0;
+    transform: scale(0.97);
+    filter: blur(6px);
+}
+
+/* Desktop visible state */
+.desktop-show {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+}
+
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: Tahoma, "Segoe UI", sans-serif; }
+
+    body {
+        background: #000;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        width: 100vw;
+        overflow: hidden;
+    }
+
+    /* THE MONITOR CONTAINER - RESTRICTS ALL CONTENT */
+    .crt-monitor {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        background: var(--crt-dark);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border: 2px solid #111;
+        /* GLOBAL FLICKER */
+        animation: global-flicker 0.1s infinite;
+    }
+
+    /* CRT SCANLINE & VIGNETTE OVERLAY */
+    .crt-monitor::after {
+        content: " "; display: block; position: absolute; inset: 0;
+        background: 
+            radial-gradient(circle at center, rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.5) 100%),
+            linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%),
+            linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+        z-index: 10000; pointer-events: none;
+        background-size: 100% 100%, 100% 3px, 3px 100%;
+    }
+
+    /* MOVING SCANLINE BAR */
+    .scanbar {
+        position: absolute; width: 100%; height: 6px;
+        background: rgba(255, 255, 255, 0.04);
+        z-index: 10001; top: 0;
+        pointer-events: none;
+        animation: scanline-move 9s linear infinite;
+    }
+
+    @keyframes scanline-move { from { top: 0%; } to { top: 100%; } }
+    @keyframes global-flicker { 0% { filter: brightness(1.0); } 50% { filter: brightness(1.01); } 100% { filter: brightness(1.0); } }
+
+    /* BOOT SEQUENCE */
+    #boot-screen {
+        position: absolute; inset: 0;
+        background: var(--crt-dark);
+        color: var(--crt-green);
+        padding: 40px;
+        font-family: "Courier New", monospace;
+        font-size: 18px;
+        z-index: 20000;
+        display: block;
+    }
+
+    /* DESKTOP AREA */
+    #desktop {
+        flex: 1;
+        width: 100%;
+        height: 100%;
+        background: url("image.png") no-repeat center center;
+        background-size: cover;
+        position: relative;
+        display: none;
+        overflow: hidden; /* Important to contain full screen windows */
+    }
+
+    /* ICONS */
+    .desktop-icons {
+        display: flex;
+        flex-direction: column;
+        flex-wrap: wrap;
+        height: calc(100% - 40px);
+        width: fit-content;
+        align-content: flex-start;
+    }
+
+    .icon {
+        width: 80px; text-align: center; color: white; margin: 10px 15px; cursor: pointer;
+        text-shadow: 2px 2px 2px black; transition: transform 0.1s; z-index: 5;
+    }
+    .icon:active { transform: scale(0.92); }
+    .icon img { width: 42px; filter: drop-shadow(2px 2px 2px rgba(0,0,0,0.5)); }
+    .icon-label { font-size: 11px; margin-top: 4px; }
+
+    /* TASKBAR */
+    #taskbar {
+        position: absolute; bottom: 0; width: 100%; height: 35px;
+        background: var(--xp-taskbar);
+        display: flex; align-items: center; z-index: 15000;
+    }
+    #start-btn {
+        width: 100px; height: 100%; background: var(--xp-start);
+        color: white; font-weight: bold; font-style: italic;
+        display: flex; align-items: center; justify-content: center;
+        cursor: pointer; border-radius: 0 10px 10px 0;
+        box-shadow: 2px 0 5px rgba(0,0,0,0.3);
+    }
+    #taskbar-windows { display: flex; gap: 5px; padding-left: 10px; }
+    .task-win-btn { background: rgba(255,255,255,0.2); color: white; padding: 2px 10px; font-size: 12px; border-radius: 3px; cursor: pointer;}
+    .task-win-btn:hover { background: rgba(255,255,255,0.3); }
+
+    /* WINDOWS */
+    .window {
+        position: absolute; width: 500px; height: 380px;
+        background: var(--win-bg); border: 3px solid var(--xp-blue);
+        border-radius: 5px 5px 0 0;
+        display: flex; flex-direction: column;
+        box-shadow: 10px 10px 25px rgba(0,0,0,0.4);
+        min-width: 300px; min-height: 200px;
+    }
+    
+    /* MAXIMIZED WINDOW STATE */
+    .window.maximized {
+        width: 100% !important;
+        height: calc(100% - 35px) !important;
+        top: 0 !important;
+        left: 0 !important;
+        border-radius: 0;
+        border-bottom: none;
+    }
+    /* Hide resize handle when maximized */
+    .window.maximized .resize-handle { display: none; }
+    /* Hide moving cursor when maximized */
+    .window.maximized .window-header { cursor: default; }
+
+    .window-header {
+        background: var(--xp-header-grad);
+        color: white; padding: 4px 10px; display: flex;
+        justify-content: space-between; align-items: center;
+        cursor: move; font-weight: bold; font-size: 13px;
+    }
+    .window-buttons { display: flex; gap: 3px; }
+    .win-btn {
+        color: white; width: 22px; height: 21px; text-align: center;
+        border: 1px solid white; cursor: pointer; border-radius: 3px;
+        line-height: 19px; font-weight: bold;
+    }
+    .btn-max { background: #555; } .btn-max:hover { background: #777; }
+    .btn-close { background: #e33; } .btn-close:hover { background: #ff5555; }
+    
+    .window-content { flex: 1; padding: 15px; overflow-y: auto; background: white; color: #333; font-size: 14px; }
+    
+    /* FILE LISTING */
+    .file-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(85px, 1fr)); gap: 15px; text-align: center;}
+    .file-item { cursor: pointer; padding: 8px; border-radius: 5px; transition: background 0.1s; }
+    .file-item:hover { background: #dff0ff; border: 1px solid #70a0ff; }
+    .file-item img { width: 32px; display: block; margin: 0 auto 5px; }
+    .file-item span { font-size: 11px; color: black; display: block; }
+
+    /* CONTENT STYLING */
+    h2 { font-size: 1.5rem; color: #000; text-transform: uppercase; border-bottom: 2px solid #555; padding-bottom: 5px; margin-bottom: 15px;}
+    h3 { font-size: 1.2rem; color: #111; margin-top: 15px; margin-bottom: 5px;}
+    p { margin-bottom: 10px; line-height: 1.5; }
+    ul, ol { margin-left: 20px; margin-bottom: 15px; line-height: 1.5;}
+    
+    /* MEDIA BOX (Pics/Video placeholder) */
+    .media-box {
+        width: 100%; max-width: 500px; margin: 15px 0; border: 2px solid #333;
+        background: black; border-radius: 3px; overflow: hidden; position: relative;
+    }
+    .media-box img {
+        width: 100%; display: block; filter: grayscale(100%); transition: 0.3s;
+    }
+    .media-box:hover img { filter: grayscale(0%); }
+    .media-caption {
+        background: rgba(0,0,0,0.8); color: #fff; font-size: 11px; padding: 4px 8px;
+        position: absolute; bottom: 0; width: 100%; text-align: center; font-style: italic;
+    }
+
+    /* SUMMARY TABLE */
+    table.summary-table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13px;}
+    table.summary-table th, table.summary-table td { border: 1px solid #ccc; padding: 8px; text-align: left;}
+    table.summary-table th { background-color: #f2f2f2; color: #000; font-weight: bold; text-transform: uppercase;}
+    table.summary-table tr:nth-child(even) { background-color: #fbfbfb;}
+    table.summary-table tr:hover { background-color: #e6f7ff;}
+
+    /* RESIZE HANDLE */
+    .resize-handle {
+        width: 15px; height: 15px; background: #999;
+        position: absolute; right: 0; bottom: 0; cursor: se-resize;
+        border-radius: 0 0 0 5px; z-index: 10;
+    }
+
+    .window {
+    position: absolute;
+    top: 100px;
+    left: 150px;
+    width: 350px;
+    background: #c0c0c0;
+    border: 2px solid black;
+    box-shadow: 4px 4px black;
+}
+
+.window-header {
+    background: navy;
+    color: white;
+    padding: 5px;
+    display: flex;
+    justify-content: space-between;
+}
+
+.window-content {
+    padding: 10px;
+}
+
+    /* BOOT TRANSITION EFFECT */
+#boot-screen,
+#desktop {
+    transition: opacity 1.2s ease, transform 1.2s ease, filter 1.2s ease;
+}
+
+/* Hidden state */
+.boot-exit {
+    opacity: 0;
+    transform: scale(1.05);
+    filter: blur(4px);
+}
+
+/* Desktop entering */
+.desktop-enter {
+    opacity: 0;
+    transform: scale(0.95);
+    filter: blur(6px);
+}
+
+/* Active desktop state */
+.desktop-active {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+}
+</style>
+</head>
+<script>
+function openTeamTab() {
+    document.getElementById("teamWindow").style.display = "block";
+}
+
+function closeTeamTab() {
+    document.getElementById("teamWindow").style.display = "none";
+}
+</script>
+<body>
+
+<div class="crt-monitor">
+    <div class="scanbar"></div>
+
+    <div id="boot-screen">
+        <div id="boot-log"></div>
+    </div>
+
+    <div id="desktop">
+        <div class="desktop-icons">
+            <div class="icon" onclick="openParentFolder('Historical_Database')">
+                <img src="https://win98icons.alexmeub.com/icons/png/directory_open_file_mydocs-4.png">
+                <div class="icon-label">Archives</div>
+            </div>
+            
+  <!-- Normal button -->
+<!-- ================= NORMAL ICON BUTTON ================= -->
+<div style="display: inline-block; text-align: center; cursor: pointer;" onclick="window.open('team.html', '_blank')">
+    <img src="https://win98icons.alexmeub.com/icons/png/notepad-2.png" alt="Team Icon" style="width: 44px; height: 44px;">
+    <div style="font-family: 'Courier New', monospace; font-size: 12px; color: rgb(255, 255, 255); margin-top:10px;">
+        THE TEAM
+    </div>
+</div>
+        </div>
+
+
+        <div id="taskbar">
+            <div id="start-btn">start</div>
+            <div id="taskbar-windows"></div>
+            <div id="clock" style="margin-left: auto; color: white; padding-right: 15px; font-size: 12px; font-weight: bold;"></div>
+        </div>
+    </div>
+</div>
+
+<audio id="startup-sound">
+    <source src="https://archive.org/download/windows-xp-startup-sound/Windows%20XP%20Startup.mp3">
+</audio>
+
+
+
+<script>
+/* ================= BOOT LOGIC ================= */
+const bootLines = [
+    "AMI BIOS (C) 2001 AMERICAN MEGATRENDS",
+    "CPU: AMD ATHLON(TM) XP 1800+ @ 1.53GHz",
+    "CHECKING NVRAM... OK",
+    "MOUSE INITIALIZED... OK",
+    "PRIMARY IDE MASTER: 40GB HARD DISK",
+    "LOADER V2.1 LOADING SECTORS...",
+    "--------------------------------------",
+    "VFS: MOUNTED ROOT (EXT2 FS)",
+    "INIT: STARTING SERVICE 'GUI_DISP'",
+    "WARNING: ENCRYPTION DETECTED IN HIST_SECTOR",
+    "DECRYPTING ARCHIVE_KEY [ID: ADMIN_77]",
+    "BOOTING WINDOWS XP PROFESSIONAL..."
+];
+
+const bootLog = document.getElementById("boot-log");
+const bootScreen = document.getElementById("boot-screen");
+const desktop = document.getElementById("desktop");
+const audio = document.getElementById("startup-sound");
+
+let lineIndex = 0;
+
+function typeBoot() {
+    if (lineIndex < bootLines.length) {
+        bootLog.innerHTML += bootLines[lineIndex] + "<br>";
+        lineIndex++;
+        setTimeout(typeBoot, Math.random() * 120 + 40);
+    } else {
+        setTimeout(() => {
+
+            // Prepare desktop hidden
+            desktop.style.display = "block";
+            desktop.classList.add("desktop-hidden");
+
+            // Fade boot out
+            bootScreen.classList.add("boot-fade-out");
+
+            // After fade completes
+            setTimeout(() => {
+                bootScreen.style.display = "none";
+
+                // Animate desktop in
+                desktop.classList.remove("desktop-hidden");
+                desktop.classList.add("desktop-show");
+
+                audio.play();
+
+            }, 1000);
+
+        }, 1000);
+    }
+}
+const TEAM_ARCHIVE = {
+
+    
+    'Team_Archive': {
+        type: 'folder',
+        title: "Core_Team_Files",
+        items: [
+            { name: 'Motaem', type: 'file', content: 'WEB DEV / DESIGN / TRANSLATIONS' },
+            { name: 'Angie', type: 'file', content: 'Info / Revision' },
+            { name: 'Batu', type: 'file', content: 'Info / Revision' },
+            { name: 'Zain_El_Deen', type: 'file', content: 'Info / Revision' }
+        ]
+    }
+};
+
+typeBoot();
+
+/* ================= THE ARCHIVE DATA SUBSYSTEM ================= */
+const ARCHIVE_ROOT = {
+    
+    'The team': {
+        type: 'folder',
+        title: "Team_Directory_v1.0",
+        items: [
+            { name: 'Core_Team', type: 'parent_folder', target: 'Team_Archive', icon: 'https://win98icons.alexmeub.com/icons/png/directory_open_file_mydocs-4.png' }
+        ]
+    },
+
+    'Historical_Database': {
+        type: 'folder',
+        title: "Historical_Archive_v5.0",
+        items: [
+            { name: 'Subject_A_HILTER', type: 'parent_folder', target: 'Hitler_Archive', icon: 'https://win98icons.alexmeub.com/icons/png/directory_open_file_mydocs-4.png' }
+        ]
+    }
+};
+
+const HITLER_ARCHIVE = {
+    'Hitler_Archive': {
+        type: 'folder',
+        title: "Database: Subject_A_HILTER",
+        items: [
+            { name: '1-About Him.log', type: 'file', key: 'about', icon: 'https://win98icons.alexmeub.com/icons/png/notepad-2.png' },
+            { name: '2-Regime.sys', type: 'file', key: 'regime', icon: 'https://win98icons.alexmeub.com/icons/png/notepad-2.png' },
+            { name: '3-Holocost.data', type: 'file', key: 'holocaust', icon: 'https://win98icons.alexmeub.com/icons/png/notepad-2.png' },
+            { name: 'Tactics and War', type: 'parent_folder', target: 'War_Archive', icon: 'https://win98icons.alexmeub.com/icons/png/directory_open_file_mydocs-4.png' },
+            { name: 'Mussolini_Delay.txt', type: 'file', key: 'mussolini', icon: 'https://win98icons.alexmeub.com/icons/png/notepad-2.png' }
+        ]
+    }
+};
+
+const WAR_ARCHIVE = {
+    'War_Archive': {
+        type: 'folder',
+        title: "Archive: Military Tactics and War",
+        items: [
+            { name: '1-Blitzkrieg.data', type: 'file', key: 'blitz_explain', icon: 'https://win98icons.alexmeub.com/icons/png/world-3.png' },
+            { name: '2-Poland_1939.log', type: 'file', key: 'poland', icon: 'https://win98icons.alexmeub.com/icons/png/notepad-2.png' },
+            { name: '3-Austria_1938.sys', type: 'file', key: 'austria', icon: 'https://win98icons.alexmeub.com/icons/png/notepad-2.png' },
+            { name: '4-France_1940.log', type: 'file', key: 'france', icon: 'https://win98icons.alexmeub.com/icons/png/notepad-2.png' },
+            { name: '5-Soviet_Union_1941.data', type: 'file', key: 'soviet', icon: 'https://win98icons.alexmeub.com/icons/png/notepad-2.png' },
+            { name: 'Tactics_Summary.txt', type: 'file', key: 'war_summary', icon: 'https://win98icons.alexmeub.com/icons/png/notepad-2.png' }
+        ]
+    }
+};
+
+const fileData = {
+
+    'about': {
+        title: "BIO: Adolf Hitler (1889–1945)",
+        content: `
+            <h2>Biografie</h2>
+            <p>Adolf Hitler wurde 1889 in Braunau am Inn, Österreich, geboren. Nach einer gescheiterten Karriere als Künstler und seinem Dienst in der Bayerischen Armee im Ersten Weltkrieg trat er der NSDAP bei und übernahm schließlich die vollständige Kontrolle über die Partei.</p>
+            <div class="media-box">
+                <img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Hitler_portrait_crop.jpg" alt="Historisches Porträt">
+                <div class="media-caption">Historisches Bild: Adolf Hitler</div>
+            </div>
+            <p>Dieser Eintrag fasst seinen politischen Aufstieg und seine spätere Kontrolle über das Deutsche Reich zusammen.</p>
+        `
+    },
+
+    'regime': {
+        title: "LOG: Totalitärer Staat (1933–1945)",
+        content: `
+            <h2>Überblick über das Regime</h2>
+            <div class="media-box">
+                <img src="badexample1.webp" alt="NSDAP Kundgebung">
+                <div class="media-caption">Archivmaterial: NSDAP-Parteiveranstaltung (1935)</div>
+            </div>
+            <p>Nach seiner Ernennung zum Reichskanzler im Januar 1933 festigte das NS-Regime seine Macht durch das Ermächtigungsgesetz von 1933, errichtete eine totalitäre Diktatur und beseitigte politische Opposition.</p>
+        `
+    },
+
+    'holocaust': {
+        title: "DATA: Systematischer Völkermord (Shoa)",
+        content: `
+            <h2>Der Holocaust</h2>
+            <p>Ein zentrales Element der nationalsozialistischen Ideologie war der Holocaust – die staatlich organisierte, systematische Verfolgung und Ermordung von etwa sechs Millionen Juden sowie Millionen weiterer Opfer durch das NS-Regime und seine Verbündeten.</p>
+            <div class="media-box">
+                <img src="gbdrmbz-asset-mezzanine-16x9-WS47UjL.webp" alt="Eingang Auschwitz">
+                <div class="media-caption">Beweis: Tor des Konzentrationslagers Auschwitz I</div>
+            </div>
+        `
+    },
+
+    'blitz_explain': {
+        title: "KRIEG: Strategische Doktrin – Blitzkrieg",
+        content: `
+            <h2>1) Was ist Blitzkrieg?</h2>
+            <p>Blitzkrieg bedeutet „Blitzkrieg“ auf Deutsch und beschreibt eine schnelle Angriffsstrategie der deutschen Streitkräfte unter Hitler.</p>
+            <div class="media-box">
+                <img src="u3saxq95fm351.webp" alt="Panzerangriff">
+                <div class="media-caption">Operationsdaten: Panzer II im Vormarsch</div>
+            </div>
+            <p><strong>Hauptidee:</strong></p>
+            <ul>
+                <li>Schnell angreifen</li>
+                <li>Panzer einsetzen, um feindliche Linien zu durchbrechen</li>
+                <li>Flugzeuge (Luftwaffe) zur Unterstützung einsetzen</li>
+                <li>Den Gegner durch Tempo und Überraschung überfordern</li>
+            </ul>
+            <p>Im Gegensatz zum Stellungskrieg des Ersten Weltkriegs setzte diese Strategie auf Geschwindigkeit und koordinierte Angriffe.</p>
+        `
+    },
+
+    'poland': {
+        title: "LOG: Feldzug – Polen (1939)",
+        content: `
+            <h2>2) Überfall auf Polen (1939)</h2>
+            <p>Deutschland griff Polen am 1. September 1939 an und leitete damit den Krieg in Europa ein.</p>
+            <div class="media-box">
+                <img src="H-Poland-29.webp" alt="Heinkel 111 Bombardierung">
+                <div class="media-caption">Beweis: Deutsche Heinkel He 111 bombardiert Warschau (1939)</div>
+            </div>
+            <p><strong>Einsatz des Blitzkriegs:</strong></p>
+            <ul>
+                <li>Bombardierung polnischer Flugplätze</li>
+                <li>Panzerangriffe auf schwache Verteidigungspunkte</li>
+                <li>Infanterie folgte den Panzern</li>
+                <li>Koordination durch Funkgeräte</li>
+            </ul>
+            <p>Polen wurde im Westen von Deutschland und später im Osten von der Sowjetunion angegriffen (aufgrund eines geheimen Abkommens). Polen kapitulierte nach etwa vier Wochen.</p>
+        `
+    },
+
+    'austria': {
+        title: "SYS: Politische Annexion – Anschluss (1938)",
+        content: `
+            <h2>3) Annexion Österreichs (Anschluss – 1938)</h2>
+            <div class="media-box">
+                <img src="volkstheater-6-1900.webp" alt="Hitler in Wien">
+                <div class="media-caption">Archivmaterial: Hitler in Wien (1938)</div>
+            </div>
+            <p>1938 annektierte Deutschland Österreich. Dieser Vorgang wird als Anschluss bezeichnet.</p>
+            <ul>
+                <li>Politischer Druck Deutschlands</li>
+                <li>Einmarsch deutscher Truppen ohne größere Kämpfe</li>
+                <li>Spätere Volksabstimmung unter Kontrolle des Regimes</li>
+            </ul>
+        `
+    },
+
+    'france': {
+        title: "LOG: Feldzug – Frankreich (1940)",
+        content: `
+            <h2>4) Überfall auf Frankreich (1940)</h2>
+            <div class="media-box">
+                <img src="invasion-German-Triumph-France-The-Second-World-May-1940.webp" alt="Panzer III Frankreich">
+                <div class="media-caption">Operationsdaten: Panzer III im Vormarsch durch die Ardennen</div>
+            </div>
+            <p>Frankreich erwartete einen Angriff über die stark befestigte Maginot-Linie. Deutschland griff jedoch überraschend durch die Ardennen an.</p>
+            <ul>
+                <li>Schneller Durchbruch mit Panzerdivisionen</li>
+                <li>Luftunterstützung</li>
+                <li>Einkesselung alliierter Truppen</li>
+            </ul>
+            <p>Frankreich kapitulierte nach sechs Wochen.</p>
+        `
+    },
+
+    'soviet': {
+        title: "DATA: Feldzug – Sowjetunion (1941)",
+        content: `
+            <h2>5) Überfall auf die Sowjetunion (Operation Barbarossa – 1941)</h2>
+            <div class="media-box">
+                <img src="20159.webp" alt="Infanterie Russland">
+                <div class="media-caption">Beweis: Deutscher Vormarsch 1941</div>
+            </div>
+            <p>Im Juni 1941 begann Deutschland die Operation Barbarossa gegen die Sowjetunion.</p>
+            <ul>
+                <li>Blitzkrieg-Taktik</li>
+                <li>Große Panzerverbände</li>
+                <li>Massive Luftangriffe</li>
+            </ul>
+            <p>Anfangserfolge wurden durch große Entfernungen, Versorgungsprobleme, den Winter und starken sowjetischen Widerstand gestoppt. Nach der Schlacht von Stalingrad verlor Deutschland die Initiative im Osten.</p>
+        `
+    },
+
+    'war_summary': {
+        title: "TXT: Taktische Zusammenfassung (Tabelle)",
+        content: `
+            <h2>Zusammenfassung der Hauptstrategien</h2>
+            <table class="summary-table">
+                <thead>
+                    <tr><th>Land</th><th>Strategie</th><th>Ergebnis</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>Österreich</td><td>Politischer Druck</td><td>Annexion ohne großen Krieg</td></tr>
+                    <tr><td>Polen</td><td>Blitzkrieg</td><td>Niederlage in ca. 1 Monat</td></tr>
+                    <tr><td>Frankreich</td><td>Überraschungsangriff durch Ardennen</td><td>Niederlage in 6 Wochen</td></tr>
+                    <tr><td>Sowjetunion</td><td>Blitzkrieg (anfangs)</td><td>Langfristig gescheitert</td></tr>
+                </tbody>
+            </table>
+        `
+    },
+
+    'mussolini': {
+        title: "LOG: Balkan-Verzögerung (Mussolini/Barbarossa)",
+        content: `
+            <h2>Strategische Analyse: Mussolini und Operation Barbarossa</h2>
+            <p>1941 bereitete Hitler den Angriff auf die Sowjetunion vor. Die Planung wurde jedoch durch Italiens gescheiterten Angriff auf Griechenland beeinflusst.</p>
+            <div class="media-box">
+                <img src="full.webp" alt="Hitler Mussolini">
+                <div class="media-caption">Historisches Bild: Hitler und Mussolini</div>
+            </div>
+            <p>Deutschland griff daraufhin Jugoslawien und Griechenland im April 1941 an, um Stabilität im Balkanraum zu sichern. Obwohl der Feldzug schnell gewonnen wurde, verzögerte sich der Angriff auf die Sowjetunion bis zum 22. Juni 1941.</p>
+            <div class="media-box">
+                <img src="ea75bcba-97c6-4ab7-bda4-f583af16361c.webp" alt="Schlamm Russland">
+                <div class="media-caption">Beweis: Schlamm erschwert Transport in Russland</div>
+            </div>
+            <p>Viele Historiker gehen davon aus, dass diese Verzögerung der Sowjetunion zusätzliche Vorbereitungszeit verschaffte.</p>
+        `
+    }
+
+};
+
+/* ================= WINDOW MECHANICS (The OS Engine) ================= */
+let windowCount = 0;
+let activeWindow = null;
+const allArchiveData = {...ARCHIVE_ROOT, ...HITLER_ARCHIVE, ...WAR_ARCHIVE, ...TEAM_ARCHIVE};
+
+function openParentFolder(rootKey) {
+    const data = allArchiveData[rootKey];
+    openFolderWindow(data.title, rootKey);
+}
+
+function openFolderWindow(title, dataKey) {
+    const data = allArchiveData[dataKey];
+    let content = '<div class="file-grid">';
+    data.items.forEach(item => {
+        let action = '';
+        if (item.type === 'file') {
+            action = `openFile('${item.key}')`;
+        } else if (item.type === 'parent_folder') {
+            action = `openFolderWindow('${item.name.replace("'","\\'")}', '${item.target}')`;
+        } else {
+            action = `alert('System Error: Restricted Sector')`;
+        }
+
+        content += `
+            <div class="file-item" onclick="${action}">
+                <img src="${item.icon}">
+                <span>${item.name}</span>
+            </div>
+        `;
+    });
+    content += '</div>';
+    createWindow(title, content);
+}
+
+function openFile(key) {
+    const file = fileData[key];
+    createWindow(file.title, file.content);
+}
+
+function createWindow(title, content) {
+    const win = document.createElement("div");
+    win.className = "window";
+    win.id = `win_${++windowCount}`;
+    win.style.zIndex = 500 + windowCount;
+    
+    // New Position with random offset inside screen
+    win.style.left = (Math.random() * 80 + 50) + "px";
+    win.style.top = (Math.random() * 50 + 50) + "px";
+    
+    win.innerHTML = `
+        <div class="window-header">
+            <span>${title}</span>
+            <div class="window-buttons">
+                <div class="win-btn btn-max" onclick="maximizeWin('${win.id}')">□</div>
+                <div class="win-btn btn-close" onclick="closeWin('${win.id}')">X</div>
+            </div>
+        </div>
+        <div class="window-content">${content}</div>
+        <div class="resize-handle"></div>
+    `;
+    
+    desktop.appendChild(win);
+    setActive(win);
+    makeDraggable(win);
+    makeResizable(win);
+    addTaskButton(win, title);
+}
+
+/* ================= CONTROLS & NEW FULL SCREEN LOGIC ================= */
+function closeWin(id) {
+    document.getElementById(id).remove();
+    document.getElementById(`task_${id}`).remove();
+    if(activeWindow && activeWindow.id === id) activeWindow = null;
+}
+
+function maximizeWin(id) {
+    const win = document.getElementById(id);
+    const btnMax = win.querySelector(".btn-max");
+    
+    if (win.classList.contains("maximized")) {
+        // RESTORE: Use previously stored data
+        win.classList.remove("maximized");
+        win.style.left = win.dataset.preX;
+        win.style.top = win.dataset.preY;
+        win.style.width = win.dataset.preW;
+        win.style.height = win.dataset.preH;
+        btnMax.textContent = "□";
+    } else {
+        // MAXIMIZE: Store data before making change
+        win.dataset.preX = win.style.left;
+        win.dataset.preY = win.style.top;
+        win.dataset.preW = win.style.width;
+        win.dataset.preH = win.style.height;
+        
+        win.classList.add("maximized");
+        btnMax.textContent = "❐"; // Change to "restore" symbol
+    }
+    setActive(win);
+}
+
+function addTaskButton(win, title) {
+    const btn = document.createElement("div");
+    btn.className = "task-win-btn";
+    btn.id = `task_${win.id}`;
+    btn.textContent = title;
+    btn.onclick = () => {
+        if(win.style.display === "none") {
+            win.style.display = "flex";
+            setActive(win);
+        } else {
+            win.style.display = "none";
+        }
+    };
+    document.getElementById("taskbar-windows").appendChild(btn);
+}
+
+function setActive(win) {
+    if(activeWindow) activeWindow.style.zIndex = activeWindow.style.zIndex - 1;
+    activeWindow = win;
+    win.style.zIndex = 1000 + windowCount;
+    if(win.style.display === "none") win.style.display = "flex";
+}
+
+/* ================= MOVE ENGINE ================= */
+function makeDraggable(win) {
+    const header = win.querySelector(".window-header");
+    let x = 0, y = 0, mouseX = 0, mouseY = 0;
+
+    header.onmousedown = (e) => {
+        if(win.classList.contains("maximized")) return; // Disable dragging when full screen
+        e.preventDefault();
+        setActive(win);
+        mouseX = e.clientX;
+        mouseY = e.clientY;
+        document.onmousemove = (e) => {
+            x = mouseX - e.clientX;
+            y = mouseY - e.clientY;
+            mouseX = e.clientX;
+            mouseY = e.clientY;
+            
+            let newTop = win.offsetTop - y;
+            let newLeft = win.offsetLeft - x;
+
+            // Strict constraints inside CRT area
+            if(newTop > 0 && newTop < (window.innerHeight - 50)) win.style.top = newTop + "px";
+            if(newLeft > -100 && newLeft < (window.innerWidth - 100)) win.style.left = newLeft + "px";
+        };
+        document.onmouseup = () => {
+            document.onmousemove = null;
+            document.onmouseup = null;
+        };
+    };
+}
+
+
+
+/* ================= RESIZE ENGINE ================= */
+function makeResizable(win) {
+    const handle = win.querySelector(".resize-handle");
+    handle.onmousedown = (e) => {
+        e.preventDefault();
+        e.stopPropagation(); // Stop window dragging
+        setActive(win);
+        let startWidth = parseInt(document.defaultView.getComputedStyle(win).width, 10);
+        let startHeight = parseInt(document.defaultView.getComputedStyle(win).height, 10);
+        let startX = e.clientX;
+        let startY = e.clientY;
+
+        document.onmousemove = (e) => {
+            win.style.width = (startWidth + e.clientX - startX) + 'px';
+            win.style.height = (startHeight + e.clientY - startY) + 'px';
+        };
+        document.onmouseup = () => {
+            document.onmousemove = null;
+            document.onmouseup = null;
+        };
+    };
+}
+
+/* ================= UTILS ================= */
+setInterval(() => {
+    const now = new Date();
+    document.getElementById("clock").innerText = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
+}, 1000);
+
+
+</script>
+
+
+</body>
+</html>
